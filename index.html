@@ -214,9 +214,10 @@ body.fs #wrap{border:0;box-shadow:none;width:min(100vw,calc(100dvh * 5 / 3))}
       <p class="hint" id="hlStatus"></p>
       <div class="btns row">
         <button class="btn" data-act="hostStart" id="hlStart" disabled>Starten</button>
+        <button class="btn" data-act="shareInvite" id="hlShare">🔗 Einladungslink teilen</button>
         <button class="btn" data-act="toMenu">Spiel schließen</button>
       </div>
-      <p class="hint">Mitspieler öffnen diese Seite und wählen Mehrspieler → Online beitreten. Lass diesen Tab offen und sichtbar.</p>
+      <p class="hint">Schick Freunden den Einladungslink: Wer ihn öffnet, landet direkt in deiner Runde (auch ohne Glutwerk-Name, den legt die Seite kurz an). Oder sie wählen Mehrspieler → Online beitreten. Lass diesen Tab offen und sichtbar.</p>
     </section>
 
     <section class="screen card" data-screen="join" hidden>
@@ -3133,6 +3134,30 @@ async function hostCreate(){
   publishHost();advertise();st.textContent='';
   show('hostLobby');
 }
+/* Einladungslink: öffnet Glutwerk, legt bei Bedarf kurz den Namen an und startet Kiko Hüpft direkt mit ?join=CODE */
+const INVITE_BASE='https://foxy0561.github.io/glutwerk/';
+function inviteLink(){return INVITE_BASE+'?spiel=kiko-huepft&raum='+encodeURIComponent(net.code)+'&von='+encodeURIComponent(String(myName||'').slice(0,20))}
+async function shareInvite(){
+  if(!net.code||net.mode!=='host')return;
+  const url=inviteLink(),note=net.pwh?' Das Passwort musst du selbst dazuschreiben.':'';
+  try{if(navigator.share&&window.matchMedia&&matchMedia('(pointer:coarse)').matches){await navigator.share({title:'Kiko Hüpft',text:'Komm in meine Runde Kiko Hüpft!',url});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(url);toast('Einladungslink kopiert!'+note)}
+  catch(e){try{window.prompt('Einladungslink kopieren:',url)}catch(e2){}}
+}
+function autoJoinStart(){
+  let j='';try{j=new URLSearchParams(location.search).get('join')||''}catch(e){}
+  if(!/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(j))return;
+  net.autoJoin=j;openJoinList();
+  const code=j;setTimeout(()=>{if(net.autoJoin===code){net.autoJoin=null;const st=document.getElementById('jStatus');if(cur==='join'&&st){st.className='hint bad';st.textContent='Die Runde wurde nicht gefunden. Ist der Host noch da? Du kannst unten ein Spiel selbst wählen.'}}},14000);
+}
+function autoJoinTry(games){
+  if(!net.autoJoin||cur!=='join')return;
+  const g=games.find(x=>x.presence.host.code===net.autoJoin);if(!g)return;
+  const h=g.presence.host,st=document.getElementById('jStatus');net.autoJoin=null;
+  const bad=h.v!==GAME_VERSION?'Die Runde nutzt eine andere Spiel-Version.':h.st!=='lobby'?'Die Runde läuft schon.':(h.n|0)>=4?'Die Runde ist voll.':'';
+  if(bad){st.className='hint bad';st.textContent=bad;return}
+  sfx.sel();pickGame({dataset:{peer:g.peer}});
+}
 function publishHost(){if(net.gr)net.gr.presence({acc:net.acc,deny:net.deny,picks:net.picks,md:net.cfg&&net.cfg.mode==='race'?{r:1,g:net.cfg.goal}:null}).catch(()=>{})}
 function advertise(){
   if(!net.room||net.mode!=='host')return;
@@ -3244,6 +3269,8 @@ function hostEntries(){
 function renderGameList(){
   if(cur!=='join')return;
   const games=hostEntries();
+  autoJoinTry(games);
+  if(cur!=='join')return;
   const sig=JSON.stringify(games.map(g=>[g.peer,g.presence.host]));
   if(sig===net.listSig)return;net.listSig=sig;
   const list=document.getElementById('gList'),st=document.getElementById('jStatus');
@@ -3615,6 +3642,7 @@ const ACTS={
   hostForm:()=>{document.getElementById('hStatus').textContent='';show('host')},
   hostCreate,hostStart,
   joinList:openJoinList,
+  shareInvite,
   joinLocked:()=>joinGame(document.getElementById('jPw').value),
   closeNetMenu:()=>show(null),
   toMap,closeShop,
@@ -4222,6 +4250,7 @@ if(!window.claude&&!location.href.toLowerCase().startsWith(PAGES_URL.toLowerCase
 document.getElementById('ver').textContent='Version '+GAME_VERSION;
 applySettings();
 show('main');
+autoJoinStart();
 (document.fonts?document.fonts.load('8px Silkscreen'):Promise.resolve()).catch(()=>{}).finally(()=>requestAnimationFrame(loop));
 })();
 </script>
